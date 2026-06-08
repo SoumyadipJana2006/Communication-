@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AM Modulation Simulator</title>
+    <!-- Load Plotly.js from CDN -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #00e676;
+            --input-bg: #2c2c2c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        /* Input Panel Styling */
+        .controls {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            margin-bottom: 30px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        label {
+            font-size: 0.85rem;
+            margin-bottom: 5px;
+            color: #bbb;
+        }
+
+        input {
+            background-color: var(--input-bg);
+            border: 1px solid #444;
+            color: white;
+            padding: 8px;
+            border-radius: 4px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: var(--accent-color);
+        }
+
+        button {
+            grid-column: 1 / -1;
+            background-color: var(--accent-color);
+            color: #000;
+            border: none;
+            padding: 12px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: #00c853;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        /* Graph Display */
+        .graph-container {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        .plot-area {
+            width: 100%;
+            height: 300px;
+        }
+
+        /* Power Panel */
+        .power-panel {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            text-align: center;
+            background-color: var(--bg-color);
+            padding: 15px 25px;
+            border-radius: 8px;
+            flex: 1;
+            min-width: 150px;
+            border-left: 4px solid var(--accent-color);
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--accent-color);
+            margin-top: 5px;
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            color: #bbb;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>AM & Angle Modulation Simulator</h1>
+        <p>Interactive Visualization of AM, FM, and PM Signals</p>
+    </header>
+
+    <div class="controls">
+        <div class="input-group">
+            <label>Carrier Amp (Ac)</label>
+            <input type="number" id="Ac" value="1" step="0.1" oninput="updateMFromAm()">
+        </div>
+        <div class="input-group">
+            <label>Carrier Freq (Hz)</label>
+            <input type="number" id="fc" value="100" step="10" oninput="generateSignals()">
+        </div>
+        <div class="input-group">
+            <label>Message Amp (Am)</label>
+            <input type="number" id="Am" value="1" step="0.1" oninput="updateMFromAm()">
+        </div>
+        <div class="input-group">
+            <label>Message Freq (Hz)</label>
+            <input type="number" id="fm" value="10" step="1" oninput="generateSignals()">
+        </div>
+        <div class="input-group">
+            <label>Modulation Type</label>
+            <select id="modType" onchange="updateUI(); generateSignals()" style="background-color: var(--input-bg); border: 1px solid #444; color: white; padding: 8px; border-radius: 4px; outline: none; cursor: pointer;">
+                <option value="dsbfc">DSB-FC (Standard AM)</option>
+                <option value="dsbsc">DSB-SC (Suppressed Carrier)</option>
+                <option value="ssb_usb">SSB-SC (Upper Sideband)</option>
+                <option value="ssb_lsb">SSB-SC (Lower Sideband)</option>
+                <option value="fm">FM (Frequency Modulation)</option>
+                <option value="pm">PM (Phase Modulation)</option>
+            </select>
+        </div>
+        <div class="input-group" id="deviationGroup" style="display: none;">
+            <label id="deviationLabel">Freq Deviation (Δf Hz)</label>
+            <input type="number" id="deviation" value="50" step="1" oninput="generateSignals()">
+        </div>
+        <div class="input-group">
+            <label>Message Waveform</label>
+            <select id="waveform" onchange="generateSignals()" style="background-color: var(--input-bg); border: 1px solid #444; color: white; padding: 8px; border-radius: 4px; outline: none; cursor: pointer;">
+                <option value="sine">Sine Wave</option>
+                <option value="square">Square Wave</option>
+                <option value="triangle">Triangle Wave</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>Channel Noise Level</label>
+            <input type="range" id="noise" min="0" max="1" step="0.01" value="0" oninput="generateSignals()" style="margin-top: 10px;">
+        </div>
+        <div class="input-group" id="phasorGroup">
+            <label>Phasor Animation</label>
+            <div style="display:flex; gap:6px; align-items:center; margin-top:6px;">
+                <button id="phasorPlayBtn" onclick="togglePhasorAnim()" style="grid-column:auto; padding:6px 12px; font-size:0.85rem; min-width:50px;">▶ Play</button>
+                <input type="range" id="phasorSpeed" min="0.1" max="5" step="0.1" value="1" style="flex:1;" title="Animation speed multiplier">
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-top:4px;">
+                <span style="font-size:0.75rem; color:#888;">Speed: <span id="speedLabel">1.0</span>x</span>
+                <span style="font-size:0.75rem; color:var(--accent-color);" id="timeReadout">t = 0.000 ms</span>
+            </div>
+        </div>
+        <div class="input-group" id="mGroup">
+            <label>Modulation Index (m)</label>
+            <input type="number" id="m" value="1.00" step="0.1" oninput="updateAmFromM()" style="transition: all 0.3s ease;">
+            <span id="overmod-warning" style="color: #ff5252; font-size: 0.75rem; margin-top: 4px; display: none; font-weight: bold;">Overmodulation!</span>
+        </div>
+        <button onclick="resetDefaults()">RESET DEFAULTS</button>
+    </div>
+
+    <div class="power-panel" id="powerPanel">
+        <div class="stat-box">
+            <div class="stat-label">Carrier Power (P<sub>c</sub>)</div>
+            <div class="stat-value" id="pcVal">0.00 W</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Message Power (P<sub>m</sub>)</div>
+            <div class="stat-value" id="pmVal">0.00 W</div>
+        </div>
+        <div class="stat-box" style="border-left-color: #ba68c8;">
+            <div class="stat-label">Sideband Power (P<sub>sb</sub>)</div>
+            <div class="stat-value" id="psbVal" style="color: #ba68c8;">0.00 W</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Modulated Power (P<sub>t</sub>)</div>
+            <div class="stat-value" id="ptVal">0.00 W</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Efficiency (η)</div>
+            <div class="stat-value" id="etaVal">0.00 %</div>
+        </div>
+    </div>
+
+    <div class="graph-container">
+        <div id="messagePlot" class="plot-area"></div>
+    </div>
+    <div class="graph-container">
+        <div id="carrierPlot" class="plot-area"></div>
+    </div>
+    <div class="graph-container">
+        <div id="amPlot" class="plot-area"></div>
+    </div>
+    <div class="graph-container">
+        <div id="spectrumPlot" class="plot-area"></div>
+    </div>
+    <div class="graph-container">
+        <div id="phasorPlot" class="plot-area"></div>
+    </div>
+</div>
+
+<script>
+    // Phasor Animation State
+    let phasorAnimId = null;
+    let isPhasorPlaying = false;
+    let currentPhasorPhase = 45; // Starting phase in degrees
+    let lastAnimTime = 0;
+    let animTimeSeconds = 0;
+
+    function togglePhasorAnim() {
+        const btn = document.getElementById('phasorPlayBtn');
+        isPhasorPlaying = !isPhasorPlaying;
+        
+        if (isPhasorPlaying) {
+            btn.innerHTML = '⏸ Pause';
+            lastAnimTime = performance.now();
+            phasorAnimId = requestAnimationFrame(animatePhasor);
+        } else {
+            btn.innerHTML = '▶ Play';
+            if (phasorAnimId) cancelAnimationFrame(phasorAnimId);
+        }
+    }
+
+    function animatePhasor(timestamp) {
+        if (!isPhasorPlaying) return;
+        
+        const dt = (timestamp - lastAnimTime) / 1000; // seconds
+        lastAnimTime = timestamp;
+        
+        const speed = parseFloat(document.getElementById('phasorSpeed').value) || 1;
+        document.getElementById('speedLabel').innerText = speed.toFixed(1);
+        
+        const fm = parseFloat(document.getElementById('fm').value) || 10;
+        
+        // Visual rotation scaling
+        const visualFm = fm * 0.05 * speed; 
+        currentPhasorPhase += visualFm * 360 * dt;
+        currentPhasorPhase %= 360;
+        
+        animTimeSeconds += dt * speed;
+        document.getElementById('timeReadout').innerText = `t = ${(animTimeSeconds * 1000).toFixed(1)} ms`;
+        
+        updatePhasor();
+        
+        phasorAnimId = requestAnimationFrame(animatePhasor);
+    }
+
+    function updateMFromAm() {
+        const Ac = parseFloat(document.getElementById('Ac').value) || 0;
+        const Am = parseFloat(document.getElementById('Am').value) || 0;
+        const m = Ac !== 0 ? Math.abs(Am / Ac) : 0;
+        document.getElementById('m').value = m.toFixed(2);
+        generateSignals();
+    }
+
+    function updateAmFromM() {
+        const Ac = parseFloat(document.getElementById('Ac').value) || 0;
+        const m = parseFloat(document.getElementById('m').value) || 0;
+        document.getElementById('Am').value = (m * Ac).toFixed(2);
+        generateSignals();
+    }
+
+    function updateUI() {
+        const modType = document.getElementById('modType').value;
+        const devGroup = document.getElementById('deviationGroup');
+        const devLabel = document.getElementById('deviationLabel');
+        const mGroup = document.getElementById('mGroup');
+        const phasorGroup = document.getElementById('phasorGroup');
+        
+        if (modType === 'fm') {
+            if(devGroup) devGroup.style.display = 'flex';
+            if(devLabel) devLabel.innerText = 'Freq Deviation (Δf Hz)';
+            if(mGroup) mGroup.style.display = 'none';
+            if(phasorGroup) phasorGroup.style.display = 'none'; // Phasor not fully supported for FM in this visualizer
+        } else if (modType === 'pm') {
+            if(devGroup) devGroup.style.display = 'flex';
+            if(devLabel) devLabel.innerText = 'Phase Deviation (Δφ rad)';
+            if(mGroup) mGroup.style.display = 'none';
+            if(phasorGroup) phasorGroup.style.display = 'none';
+        } else {
+            if(devGroup) devGroup.style.display = 'none';
+            if(mGroup) mGroup.style.display = 'flex';
+            if(phasorGroup) phasorGroup.style.display = 'flex';
+        }
+    }
+
+    function besselJ(n, x) {
+        if (x === 0) return n === 0 ? 1 : 0;
+        let steps = 100;
+        let sum = 0;
+        let dt = Math.PI / steps;
+        for (let i = 0; i < steps; i++) {
+            let t = (i + 0.5) * dt;
+            sum += Math.cos(n * t - x * Math.sin(t));
+        }
+        return sum * dt / Math.PI;
+    }
+
+    function resetDefaults() {
+        document.getElementById('Ac').value = 1;
+        document.getElementById('fc').value = 100;
+        document.getElementById('Am').value = 1;
+        document.getElementById('fm').value = 10;
+        document.getElementById('waveform').value = 'sine';
+        document.getElementById('modType').value = 'dsbfc';
+        document.getElementById('deviation').value = 50;
+        document.getElementById('noise').value = 0;
+        document.getElementById('m').value = '1.00';
+        document.getElementById('phasorSpeed').value = 1;
+        
+        if (isPhasorPlaying) togglePhasorAnim();
+        currentPhasorPhase = 45;
+        animTimeSeconds = 0;
+        document.getElementById('speedLabel').innerText = '1.0';
+        document.getElementById('timeReadout').innerText = 't = 0.000 ms';
+        
+        updateUI();
+        updateMFromAm();
+    }
+
+    /**
+     * Main function to calculate data points and render graphs
+     */
+    function generateSignals() {
+        // 1. Get Values from UI
+        const getVal = (id, def) => {
+            const v = parseFloat(document.getElementById(id).value);
+            return isNaN(v) ? def : v;
+        };
+        const Ac = getVal('Ac', 1);
+        const fc = getVal('fc', 100);
+        const Am = getVal('Am', 1);
+        const fm = getVal('fm', 10);
+        const waveform = document.getElementById('waveform').value;
+        const modType = document.getElementById('modType').value;
+        const noiseLevel = getVal('noise', 0);
+
+        const m = getVal('m', 1);
+        const mInput = document.getElementById('m');
+        const warning = document.getElementById('overmod-warning');
+        
+        if (Math.abs(m) > 1) {
+            mInput.style.color = '#ff5252';
+            mInput.style.borderColor = '#ff5252';
+            warning.style.display = 'block';
+        } else {
+            mInput.style.color = '';
+            mInput.style.borderColor = '';
+            warning.style.display = 'none';
+        }
+
+        // 2. Setup Time Axis
+        const absFm = Math.abs(fm);
+        const duration = absFm > 0 ? (2 / absFm) : 1; 
+        
+        const targetSamplingRate = Math.max(2000, 20 * Math.abs(fc)); 
+        
+        let totalPoints = duration * targetSamplingRate;
+        if (totalPoints > 50000) {
+            totalPoints = 50000;
+        }
+        
+        const t = [];
+        const msgSignal = [];
+        const carSignal = [];
+        const amSignal = [];
+        const envPos = [];
+        const envNeg = [];
+
+        // 3. Calculate Signals
+        let dt = totalPoints > 0 ? (duration / totalPoints) : 0;
+        let runningIntegral = 0;
+
+        for (let i = 0; i <= totalPoints; i++) {
+            let currentTime = duration * (i / totalPoints);
+            t.push(currentTime);
+
+            let phase = 2 * Math.PI * fm * currentTime;
+            let mt = 0;
+            if (waveform === 'sine') {
+                mt = Am * Math.cos(phase);
+            } else if (waveform === 'square') {
+                mt = Am * Math.sign(Math.sin(phase));
+            } else if (waveform === 'triangle') {
+                mt = Am * (2 / Math.PI) * Math.asin(Math.sin(phase));
+            }
+            msgSignal.push(mt);
+
+            let ct = Ac * Math.cos(2 * Math.PI * fc * currentTime);
+            carSignal.push(ct);
+
+            let st = 0;
+            let envelope = 0;
+            
+            runningIntegral += mt * dt;
+
+            if (modType === 'dsbfc' || modType === 'dsbsc') {
+                envelope = modType === 'dsbfc' ? Ac + mt : mt;
+                st = envelope * Math.cos(2 * Math.PI * fc * currentTime);
+            } else if (modType.startsWith('ssb')) {
+                // SSB-SC signal generation and analytical envelope
+                let mt_sum = 0;
+                let mt_hat_sum = 0;
+                
+                if (waveform === 'sine') {
+                    mt_sum = Am * Math.cos(phase);
+                    mt_hat_sum = Am * Math.sin(phase);
+                    st = (Am / 2) * Math.cos(2 * Math.PI * (fc + (modType === 'ssb_usb' ? fm : -fm)) * currentTime);
+                } else if (waveform === 'square') {
+                    for (let k = 1; k <= 15; k += 2) {
+                        mt_sum += (4 * Am / (Math.PI * k)) * Math.sin(k * phase);
+                        mt_hat_sum += (4 * Am / (Math.PI * k)) * (-Math.cos(k * phase));
+                        let amp = (2 * Am) / (Math.PI * k);
+                        if (modType === 'ssb_usb') {
+                            st += amp * Math.sin(2 * Math.PI * (fc + k * fm) * currentTime);
+                        } else {
+                            st += -amp * Math.sin(2 * Math.PI * (fc - k * fm) * currentTime);
+                        }
+                    }
+                } else if (waveform === 'triangle') {
+                    for (let k = 1; k <= 15; k += 2) {
+                        let sign = (k % 4 === 1) ? 1 : -1;
+                        mt_sum += (8 * Am / (Math.pow(Math.PI * k, 2))) * (sign * Math.sin(k * phase));
+                        mt_hat_sum += (8 * Am / (Math.pow(Math.PI * k, 2))) * (-sign * Math.cos(k * phase));
+                        let amp = (4 * Am) / (Math.pow(Math.PI * k, 2)) * sign;
+                        if (modType === 'ssb_usb') {
+                            st += amp * Math.sin(2 * Math.PI * (fc + k * fm) * currentTime);
+                        } else {
+                            st += -amp * Math.sin(2 * Math.PI * (fc - k * fm) * currentTime);
+                        }
+                    }
+                }
+                envelope = 0.5 * Math.sqrt(mt_sum * mt_sum + mt_hat_sum * mt_hat_sum);
+            } else if (modType === 'fm' || modType === 'pm') {
+                const dev = getVal('deviation', 50); // This acts as kf (Hz/V) or kp (rad/V)
+                let phaseDeviation = 0;
+                if (modType === 'fm') {
+                    phaseDeviation = 2 * Math.PI * dev * runningIntegral;
+                } else {
+                    phaseDeviation = dev * mt;
+                }
+                st = Ac * Math.cos(2 * Math.PI * fc * currentTime + phaseDeviation);
+                envelope = Ac;
+            }
+
+            let noise = (Math.random() * 2 - 1) * noiseLevel * (modType === 'dsbfc' ? Ac : Am);
+            st += noise;
+            amSignal.push(st);
+            
+            envPos.push(modType === 'dsbfc' || modType === 'fm' || modType === 'pm' ? envelope : Math.abs(envelope));
+            envNeg.push(modType === 'dsbfc' || modType === 'fm' || modType === 'pm' ? -envelope : -Math.abs(envelope));
+        }
+
+        // 4. Common Plot Layout
+        const layoutTemplate = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#e0e0e0' },
+            margin: { t: 40, r: 20, l: 40, b: 40 },
+            xaxis: { gridcolor: '#333', zerolinecolor: '#666' },
+            yaxis: { gridcolor: '#333', zerolinecolor: '#666' }
+        };
+
+        // 5. Render Message
+        Plotly.react('messagePlot', [{
+            x: t, y: msgSignal, type: 'scatter', mode: 'lines', name: 'Message', line: { color: '#4fc3f7' }
+        }], { ...layoutTemplate, title: 'Message Signal (Baseband)' });
+
+        // 6. Render Carrier
+        Plotly.react('carrierPlot', [{
+            x: t, y: carSignal, type: 'scatter', mode: 'lines', name: 'Carrier', line: { color: '#ffb74d' }
+        }], { ...layoutTemplate, title: 'Carrier Signal' });
+
+        // 7. Render Modulated
+        let modTitle = 'AM Modulated Signal (DSB-FC)';
+        let modName = 'AM Signal';
+        if (modType === 'dsbsc') modTitle = 'Suppressed Carrier Signal (DSB-SC)';
+        else if (modType === 'ssb_usb') modTitle = 'Single Sideband (SSB-SC USB)';
+        else if (modType === 'ssb_lsb') modTitle = 'Single Sideband (SSB-SC LSB)';
+        else if (modType === 'fm') { modTitle = 'Frequency Modulated Signal (FM)'; modName = 'FM Signal'; }
+        else if (modType === 'pm') { modTitle = 'Phase Modulated Signal (PM)'; modName = 'PM Signal'; }
+        
+        Plotly.react('amPlot', [
+            { x: t, y: amSignal, type: 'scatter', mode: 'lines', name: modName, line: { color: '#00e676', width: 1 } },
+            { x: t, y: envPos, type: 'scatter', mode: 'lines', name: 'Envelope (+)', line: { color: 'rgba(255, 255, 255, 0.4)', width: 2, dash: 'dot', hoverinfo: 'skip' } },
+            { x: t, y: envNeg, type: 'scatter', mode: 'lines', name: 'Envelope (-)', line: { color: 'rgba(255, 255, 255, 0.4)', width: 2, dash: 'dot', hoverinfo: 'skip' } }
+        ], { ...layoutTemplate, title: modTitle });
+
+        // 8. Render Spectrum
+        let freqs = [];
+        let mags = [];
+
+        if (modType === 'fm' || modType === 'pm') {
+            const dev = getVal('deviation', 50);
+            let beta = modType === 'fm' && absFm > 0 ? dev / absFm : dev;
+            
+            if (waveform === 'sine' && absFm > 0) {
+                for (let n = 0; n <= Math.max(2, Math.ceil(beta) + 3); n++) {
+                    if (n > 20) break;
+                    let jn = besselJ(n, beta);
+                    let mag = Math.abs(Ac * jn);
+                    if (n === 0) {
+                        freqs.push(Math.abs(fc));
+                        mags.push(mag);
+                    } else {
+                        freqs.push(Math.abs(fc) + n * absFm);
+                        mags.push(mag);
+                        freqs.push(Math.abs(Math.abs(fc) - n * absFm));
+                        mags.push(mag);
+                    }
+                }
+            } else {
+                // Carson's Rule Approximation for non-sine
+                let bw = 2 * (dev + absFm);
+                freqs.push(Math.abs(fc));
+                mags.push(Math.abs(Ac));
+                freqs.push(Math.abs(fc) + bw/2);
+                mags.push(Math.abs(Ac) * 0.5);
+                freqs.push(Math.abs(fc) - bw/2);
+                mags.push(Math.abs(Ac) * 0.5);
+            }
+        } else {
+            if (modType === 'dsbfc' && absFm > 0) {
+                freqs.push(Math.abs(fc));
+                mags.push(Math.abs(Ac));
+            }
+
+            const pushSidebands = (k, amp) => {
+                if (modType !== 'ssb_usb') {
+                    freqs.push(Math.abs(Math.abs(fc) - k * absFm));
+                    mags.push(amp);
+                }
+                if (modType !== 'ssb_lsb') {
+                    freqs.push(Math.abs(fc) + k * absFm);
+                    mags.push(amp);
+                }
+            };
+
+            if (absFm > 0) {
+                if (waveform === 'sine') {
+                    pushSidebands(1, Math.abs(Am) / 2);
+                } else if (waveform === 'square') {
+                    for (let k = 1; k <= 15; k += 2) {
+                        pushSidebands(k, (2 * Math.abs(Am)) / (Math.PI * k));
+                    }
+                } else if (waveform === 'triangle') {
+                    for (let k = 1; k <= 15; k += 2) {
+                        pushSidebands(k, (4 * Math.abs(Am)) / (Math.pow(Math.PI * k, 2)));
+                    }
+                }
+            } else {
+                freqs.push(Math.abs(fc));
+                if (modType === 'dsbfc') mags.push(Math.abs(Ac + Am));
+                else if (modType === 'dsbsc') mags.push(Math.abs(Am));
+                else mags.push(Math.abs(Am) / 2);
+            }
+        }
+
+        if (noiseLevel > 0) {
+            let maxFreq = freqs.length > 0 ? Math.max(...freqs, Math.abs(fc) * 2) : Math.abs(fc) * 2;
+            let refAmp = modType === 'dsbfc' ? Math.abs(Ac) : Math.abs(Am);
+            for(let i = 0; i < 50; i++) {
+               let nFreq = Math.random() * maxFreq;
+               freqs.push(nFreq);
+               mags.push(noiseLevel * refAmp * 0.1 * Math.random());
+            }
+        }
+
+        Plotly.react('spectrumPlot', [{
+            x: freqs, y: mags,
+            type: 'bar', width: Math.max(1, fc * 0.02), marker: { color: '#ba68c8' }, name: 'Magnitude'
+        }], { 
+            ...layoutTemplate, title: 'Frequency Spectrum',
+            xaxis: { ...layoutTemplate.xaxis, title: 'Frequency (Hz)' },
+            yaxis: { ...layoutTemplate.yaxis, title: 'Magnitude' }
+        });
+
+        // 9. Update Phasor Plot
+        updatePhasor();
+
+        // 10. Update Power Analysis (Assuming 1 Ohm normalized load)
+        let Pc = 0;
+        let Pm = 0;
+        let Psb = 0;
+        let Pt = 0;
+
+        if (fm === 0) {
+            Pm = Math.pow(Am, 2);
+        } else {
+            if (waveform === 'sine') Pm = Math.pow(Am, 2) / 2;
+            else if (waveform === 'square') Pm = Math.pow(Am, 2);
+            else if (waveform === 'triangle') Pm = Math.pow(Am, 2) / 3;
+        }
+
+        if (modType === 'fm' || modType === 'pm') {
+            Pc = Math.pow(Ac, 2) / 2;
+            Pt = Pc; // Constant envelope power
+            Psb = 0; // Infinite sidebands, sum equals Pc (power redistribution)
+        } else {
+            if (modType === 'dsbfc') {
+                Pc = Math.pow(Ac, 2) / 2;
+                if (fm === 0) {
+                    Pt = Math.pow(Ac + Am, 2) / 2;
+                    Psb = Pt - Pc;
+                } else {
+                    Psb = Pm / 2;
+                    Pt = Pc + Psb;
+                }
+            } else if (modType === 'dsbsc') {
+                if (fm === 0) { Pt = Math.pow(Am, 2) / 2; Psb = Pt; }
+                else { Psb = Pm / 2; Pt = Psb; }
+            } else if (modType.startsWith('ssb')) {
+                if (fm === 0) { Pt = Math.pow(Am / 2, 2) / 2; Psb = Pt; }
+                else { Psb = Pm / 4; Pt = Psb; }
+            }
+        }
+
+        let eta = 0;
+        if (modType === 'fm' || modType === 'pm') {
+            eta = 100; // 100% of power is in the transmitted constant envelope signal, though information is in frequency/phase. Efficiency metric doesn't strictly apply like AM.
+        } else {
+            eta = (Pt > 0) ? (Psb / Pt) * 100 : 0;
+        }
+
+        document.getElementById('pcVal').innerText = Pc.toFixed(3) + ' W';
+        document.getElementById('pmVal').innerText = Pm.toFixed(3) + ' W';
+        
+        if (modType === 'fm' || modType === 'pm') {
+            document.getElementById('psbVal').innerText = 'N/A';
+            document.getElementById('etaVal').innerText = 'N/A';
+        } else {
+            document.getElementById('psbVal').innerText = Psb.toFixed(3) + ' W';
+            document.getElementById('etaVal').innerText = eta.toFixed(2) + ' %';
+        }
+        document.getElementById('ptVal').innerText = Pt.toFixed(3) + ' W';
+    }
+
+    function updatePhasor() {
+        const getVal = (id, def) => {
+            const el = document.getElementById(id);
+            if (!el) return def;
+            const v = parseFloat(el.value);
+            return isNaN(v) ? def : v;
+        };
+        const modType = document.getElementById('modType') ? document.getElementById('modType').value : 'dsbfc';
+        
+        const layoutTemplate = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#e0e0e0' },
+            margin: { t: 40, r: 20, l: 40, b: 40 },
+            xaxis: { gridcolor: '#333', zerolinecolor: '#666', title: 'In-Phase (Real)' },
+            yaxis: { gridcolor: '#333', zerolinecolor: '#666', scaleanchor: 'x', scaleratio: 1, title: 'Quadrature (Imaginary)' }
+        };
+
+        if (modType === 'fm' || modType === 'pm') {
+            Plotly.react('phasorPlot', [], {
+                ...layoutTemplate,
+                title: 'Phasor Diagram (Not available for Angle Modulation)',
+                xaxis: { ...layoutTemplate.xaxis, showticklabels: false },
+                yaxis: { ...layoutTemplate.yaxis, showticklabels: false }
+            });
+            return;
+        }
+
+        const Ac = getVal('Ac', 1);
+        const Am = getVal('Am', 1);
+        const phaseRad = currentPhasorPhase * Math.PI / 180;
+        
+        let fundamentalAm = Am;
+        const waveform = document.getElementById('waveform').value;
+        if (waveform === 'square') fundamentalAm = (4 * Am) / Math.PI;
+        if (waveform === 'triangle') fundamentalAm = (8 * Am) / Math.pow(Math.PI, 2);
+
+        const usbMag = fundamentalAm / 2;
+        const lsbMag = fundamentalAm / 2;
+
+        const p1x = modType === 'dsbfc' ? Ac : 0;
+        const p1y = 0;
+        
+        const showUsb = modType !== 'ssb_lsb';
+        const showLsb = modType !== 'ssb_usb';
+
+        let p2x = p1x;
+        let p2y = p1y;
+        if (showUsb) {
+            p2x += usbMag * Math.cos(phaseRad);
+            p2y += usbMag * Math.sin(phaseRad);
+        }
+
+        let p3x = p2x;
+        let p3y = p2y;
+        if (showLsb) {
+            p3x += lsbMag * Math.cos(-phaseRad);
+            p3y += lsbMag * Math.sin(-phaseRad);
+        }
+
+        const absFundamentalAm = Math.abs(fundamentalAm);
+        const absUsbMag = Math.abs(usbMag);
+        const padX = (Math.abs(Ac) + absFundamentalAm) * 0.2 + 0.5;
+        const padY = absUsbMag * 0.5 + 0.5;
+
+        const minX = Math.min(0, p1x, p2x, p3x) - padX;
+        const maxX = Math.max(0, p1x, p2x, p3x) + padX;
+        const minY = Math.min(0, p1y, p2y, p3y) - padY;
+        const maxY = Math.max(0, p1y, p2y, p3y) + padY;
+
+        const annotations = [];
+        
+        if (showUsb) {
+            annotations.push({ ax: p1x, ay: p1y, axref: 'x', ayref: 'y', x: p2x, y: p2y, xref: 'x', yref: 'y', showarrow: true, arrowhead: 2, arrowcolor: '#4fc3f7', arrowsize: 1.5, text: 'USB', font: {color: '#4fc3f7'} });
+        }
+        
+        if (showLsb) {
+            let startX = showUsb ? p2x : p1x;
+            let startY = showUsb ? p2y : p1y;
+            annotations.push({ ax: startX, ay: startY, axref: 'x', ayref: 'y', x: p3x, y: p3y, xref: 'x', yref: 'y', showarrow: true, arrowhead: 2, arrowcolor: '#ff5252', arrowsize: 1.5, text: 'LSB', font: {color: '#ff5252'} });
+        }
+        
+        annotations.push({ ax: 0, ay: 0, axref: 'x', ayref: 'y', x: p3x, y: p3y, xref: 'x', yref: 'y', showarrow: true, arrowhead: 3, arrowcolor: '#00e676', arrowsize: 1.5, text: 'Resultant', font: {color: '#00e676'}, standoff: 4 });
+
+        if (modType === 'dsbfc') {
+            annotations.unshift({ ax: 0, ay: 0, axref: 'x', ayref: 'y', x: p1x, y: p1y, xref: 'x', yref: 'y', showarrow: true, arrowhead: 2, arrowcolor: '#ffb74d', arrowsize: 1.5, text: 'Carrier', font: {color: '#ffb74d'} });
+        }
+
+        Plotly.react('phasorPlot', [{ x: [minX, maxX], y: [minY, maxY], type: 'scatter', mode: 'none', hoverinfo: 'skip' }], { 
+            ...layoutTemplate, title: 'Phasor Diagram (Fundamental Sidebands)', annotations: annotations, showlegend: false
+        });
+    }
+
+    // Initial generation on load
+    window.onload = () => {
+        updateUI();
+        updateMFromAm();
+    };
+</script>
+
+</body>
+</html>
